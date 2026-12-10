@@ -1,0 +1,20 @@
+{
+  "cycle_id": "saltpond-cycle-20261209-01",
+  "policy_rev": "nf-mem-v1",
+  "start_epoch": 1733720000,
+  "end_epoch": 1733727200,
+  "readings": [
+    {"reading_key": "NF-001", "housing_id": "NF-H01", "captured_at": 1733720180, "mg_li_ratio": 26.5, "transmembrane_bar": 21.2, "conductivity_ms": 142.0, "brine_temp_c": 20.4, "permeate_lmh": 25.1, "empty_slot": false},
+    {"reading_key": "NF-002", "housing_id": "NF-H01", "captured_at": 1733720480, "mg_li_ratio": 28.4, "transmembrane_bar": 22.8, "conductivity_ms": 149.5, "brine_temp_c": 21.3, "permeate_lmh": 24.7, "empty_slot": false},
+    {"reading_key": "NF-003", "housing_id": "NF-H01", "captured_at": 1733720900, "mg_li_ratio": 29.8, "transmembrane_bar": 23.6, "conductivity_ms": 154.0, "brine_temp_c": 22.1, "permeate_lmh": 24.2, "empty_slot": false},
+    {"reading_key": "NF-004", "housing_id": "NF-H02", "captured_at": 1733720240, "mg_li_ratio": 25.2, "transmembrane_bar": 20.5, "conductivity_ms": 138.5, "brine_temp_c": 19.8, "permeate_lmh": 25.4, "empty_slot": false},
+    {"reading_key": "NF-005", "housing_id": "NF-H02", "captured_at": 1733720660, "mg_li_ratio": 27.9, "transmembrane_bar": 22.1, "conductivity_ms": 147.0, "brine_temp_c": 21.0, "permeate_lmh": 24.6, "empty_slot": false},
+    {"reading_key": "NF-006", "housing_id": "NF-H02", "captured_at": 1733721180, "mg_li_ratio": 33.2, "transmembrane_bar": 24.4, "conductivity_ms": 191.0, "brine_temp_c": 22.8, "permeate_lmh": 22.1, "empty_slot": false},
+    {"reading_key": "NF-007", "housing_id": "NF-H03", "captured_at": 1733720360, "mg_li_ratio": 26.8, "transmembrane_bar": 21.6, "conductivity_ms": 144.0, "brine_temp_c": 20.7, "permeate_lmh": 24.9, "empty_slot": false},
+    {"reading_key": "NF-008", "housing_id": "NF-H03", "captured_at": 1733720840, "mg_li_ratio": 29.1, "transmembrane_bar": 23.1, "conductivity_ms": 151.5, "brine_temp_c": 21.6, "permeate_lmh": 24.4, "empty_slot": false},
+    {"reading_key": "NF-009", "housing_id": "NF-H03", "captured_at": 1733721420, "mg_li_ratio": 32.5, "transmembrane_bar": 24.0, "conductivity_ms": 188.5, "brine_temp_c": 22.4, "permeate_lmh": 22.5, "empty_slot": false},
+    {"reading_key": "NF-010", "housing_id": "NF-H04", "captured_at": 1733720540, "mg_li_ratio": 27.1, "transmembrane_bar": 21.8, "conductivity_ms": 145.5, "brine_temp_c": 20.9, "permeate_lmh": 24.8, "empty_slot": false},
+    {"reading_key": "NF-011", "housing_id": "NF-H04", "captured_at": 1733721060, "mg_li_ratio": 28.9, "transmembrane_bar": 22.9, "conductivity_ms": 150.2, "brine_temp_c": 21.5, "permeate_lmh": 24.5, "empty_slot": false},
+    {"reading_key": "NF-012", "housing_id": "NF-H04", "captured_at": 1733721540, "mg_li_ratio": 30.4, "transmembrane_bar": 23.8, "conductivity_ms": 156.0, "brine_temp_c": 22.2, "permeate_lmh": 23.9, "empty_slot": false}
+  ]
+}

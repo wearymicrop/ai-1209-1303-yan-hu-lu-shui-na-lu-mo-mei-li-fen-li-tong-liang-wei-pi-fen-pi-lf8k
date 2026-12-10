@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "18512:8000"
+    environment:
+      PYTHONPATH: /srv/brine/src
+      BRINE_STATE_DB: /tmp/brine_flux.sqlite3
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

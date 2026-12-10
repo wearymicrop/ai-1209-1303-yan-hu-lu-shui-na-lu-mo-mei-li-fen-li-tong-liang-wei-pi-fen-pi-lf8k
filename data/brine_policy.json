@@ -1,0 +1,30 @@
+{
+  "policy_rev": "nf-mem-v1",
+  "start_epoch": 1733720000,
+  "end_epoch": 1733727200,
+  "step_eta": 0.03,
+  "l2_penalty": 0.002,
+  "norm_clip": 4.0,
+  "offsets": {
+    "mg_li_ratio": 28.0,
+    "transmembrane_bar": 22.0,
+    "conductivity_ms": 148.0,
+    "brine_temp_c": 21.0
+  },
+  "spreads": {
+    "mg_li_ratio": 4.5,
+    "transmembrane_bar": 3.0,
+    "conductivity_ms": 18.0,
+    "brine_temp_c": 3.5
+  },
+  "init_theta": [-0.35, 0.48, -0.22, 0.14],
+  "init_offset_lmh": 24.5,
+  "fouling_rules": {
+    "quarantine_z": 5.8,
+    "downweight_z": 3.0,
+    "downweight_scale": 0.2,
+    "min_flux_lmh": 2.0,
+    "max_flux_lmh": 92.0,
+    "high_salinity_ms_floor": 185.0
+  }
+}

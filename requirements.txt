@@ -1,0 +1,2 @@
+# Pure Python 3.11 standard library runtime (sqlite3, fractions, http.server, unittest).
+# Zero third-party packages required.

@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brine-flux"
+version = "1.0.0"
+description = "Salt-lake brine nanofiltration Mg/Li separation flux micro-batch aggregation engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
