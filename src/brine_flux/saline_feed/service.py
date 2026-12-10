@@ -110,6 +110,8 @@ class SalineFeedIngestor:
             future_blocked=tuple(future_rows),
             late_isolated=tuple(late_rows),
             fingerprint=fp,
+            window_start_epoch=gate.start_epoch,
+            window_end_epoch=gate.end_epoch,
         )
 
     def _chunk_ordered(

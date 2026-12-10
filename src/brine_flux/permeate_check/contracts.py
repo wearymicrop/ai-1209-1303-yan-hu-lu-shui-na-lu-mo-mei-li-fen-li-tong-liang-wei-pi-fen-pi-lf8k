@@ -28,6 +28,7 @@ class FiveWayParityAudit:
     moment_max_diff: float
     equivalent: bool
     evaluations: Dict[str, ModeEvaluation] = field(default_factory=dict)
+    readings_fingerprint: str = ""
 
     def as_summary(self) -> Dict[str, object]:
         return {
@@ -38,6 +39,7 @@ class FiveWayParityAudit:
             "moment_max_diff": self.moment_max_diff,
             "equivalent": self.equivalent,
             "modes": sorted(self.evaluations),
+            "readings_fingerprint": self.readings_fingerprint,
         }
 
 

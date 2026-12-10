@@ -113,6 +113,9 @@ class BrineRouter:
             readings=readings,
             start_epoch=body.get("start_epoch"),
             end_epoch=body.get("end_epoch"),
+            chunk_size=int(body.get("chunk_size", 4)),
+            pad_tail_chunk=bool(body.get("pad_tail_chunk", False)),
+            policy_rev=body.get("policy_rev"),
         )
 
     def _retract_or_policy(self, body: Dict[str, Any]) -> Dict[str, Any]:

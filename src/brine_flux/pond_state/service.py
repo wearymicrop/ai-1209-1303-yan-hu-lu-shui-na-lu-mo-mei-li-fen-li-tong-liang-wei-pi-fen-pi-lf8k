@@ -196,6 +196,32 @@ class PondStateDB:
         row = self._conn.execute("SELECT * FROM pond_model_checkpoints WHERE ckpt_id = ?", (ckpt_id,)).fetchone()
         return self._hydrate_ckpt(row), False
 
+    def record_rejected_cycle(
+        self,
+        *,
+        cycle_id: str,
+        policy_rev: str,
+        reject_reason: str,
+        quarantined: Sequence[Tuple[str, str, float]] = (),
+        details: Optional[Dict[str, object]] = None,
+    ) -> None:
+        """Atomically record a cycle rejected for commit (e.g. all housings quarantined).
+
+        No checkpoint and no replay receipt are written, so rev_seq stays untouched
+        and the previously live snapshot remains the ledger head.
+        """
+        self.read_policy(policy_rev)
+        payload = {"reject_reason": reject_reason, **(details or {})}
+        with _immediate_tx(self._conn) as cur:
+            cur.executemany(
+                "INSERT INTO fouled_housing_quarantine (cycle_id, housing_id, policy_rev, tag_reason, z_value) VALUES (?, ?, ?, ?, ?)",
+                [(cycle_id, hid, policy_rev, reason, float(zv)) for hid, reason, zv in quarantined],
+            )
+            cur.execute(
+                "INSERT INTO retraction_audit_log (op_type, cycle_id, policy_rev, details_json) VALUES (?, ?, ?, ?)",
+                ("CYCLE_COMMIT_REJECTED", cycle_id, policy_rev, json.dumps(payload, sort_keys=True)),
+            )
+
     def retract_cycle(self, cycle_id: str, cause: str = "late_brine_retraction") -> Optional[PondCheckpoint]:
         with _immediate_tx(self._conn) as cur:
             hit = cur.execute("SELECT rev_seq, policy_rev FROM pond_model_checkpoints WHERE cycle_id = ? AND is_retracted = 0", (cycle_id,)).fetchone()

@@ -76,3 +76,5 @@ class SalineFeedBatch:
     future_blocked: Tuple[EpochRejection, ...] = field(default_factory=tuple)
     late_isolated: Tuple[EpochRejection, ...] = field(default_factory=tuple)
     fingerprint: str = ""
+    window_start_epoch: int = 0
+    window_end_epoch: int = 0

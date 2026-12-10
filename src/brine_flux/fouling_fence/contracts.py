@@ -10,7 +10,6 @@ from brine_flux.membrane_fold.contracts import MembraneFoldResult
 
 HousingStatus = Literal["CLEAN", "HIGH_SALINITY_KEPT", "DOWNWEIGHTED", "QUARANTINED"]
 
-
 @dataclass
 class FoulingFenceRules:
     quarantine_z: float = 5.8
@@ -37,6 +36,8 @@ class HousingVerdict:
     mean_residual_lmh: float
     peak_conductivity_ms: float
     tag_reason: str
+    is_high_salinity_tail: bool = False
+    decision_basis: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -49,6 +50,7 @@ class FenceVerdictReport:
     downweighted_ids: Tuple[str, ...] = field(default_factory=tuple)
     high_salinity_kept_ids: Tuple[str, ...] = field(default_factory=tuple)
     approved_for_commit: bool = True
+    reject_reason: str = ""
 
     def quarantine_rows(self) -> Tuple[Tuple[str, str, float], ...]:
         return tuple(
@@ -56,3 +58,6 @@ class FenceVerdictReport:
             for v in self.verdicts
             if v.status == "QUARANTINED"
         )
+
+    def high_salinity_verdicts(self) -> Tuple[HousingVerdict, ...]:
+        return tuple(v for v in self.verdicts if v.is_high_salinity_tail)

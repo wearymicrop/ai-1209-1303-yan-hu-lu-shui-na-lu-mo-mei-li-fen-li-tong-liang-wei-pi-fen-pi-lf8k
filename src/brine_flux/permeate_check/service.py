@@ -17,7 +17,7 @@ from brine_flux.ion_ratio.service import IonRatioScaler
 from brine_flux.membrane_fold.service import MembraneRationalFolder
 from brine_flux.pond_state.contracts import MembranePolicyVersion, PondRevisionConflictError
 from brine_flux.pond_state.service import PondStateDB
-from brine_flux.saline_feed.contracts import BRINE_MISSING_SENTINEL, BrineReading, EpochGateConfig
+from brine_flux.saline_feed.contracts import BRINE_MISSING_SENTINEL, BrineReading, EpochGateConfig, SalineFeedBatch
 from brine_flux.saline_feed.service import SalineFeedIngestor
 
 from .contracts import (
@@ -40,21 +40,35 @@ class PermeateConsistencyChecker:
         self._policy = policy
         self._fence_rules = fence_rules or FoulingFenceRules()
 
-    def evaluate_mode(
+    def build_canonical_feed(
         self,
-        label: str,
+        cycle_id: str,
         readings: Sequence[Mapping[str, object] | BrineReading],
         start_epoch: int,
         end_epoch: int,
-        base_state: FluxModelState,
-        chunk_size: int,
+        chunk_size: int = 4,
         pad_tail: bool = False,
-    ) -> ModeEvaluation:
-        feed = SalineFeedIngestor(self._policy).build_feed_batch(
-            f"chk-{label}", readings, EpochGateConfig(start_epoch, end_epoch, chunk_size, pad_tail)
+    ) -> SalineFeedBatch:
+        """Same intake path as the aggregation entry: gating, masking, canonical sort."""
+        return SalineFeedIngestor(self._policy).build_feed_batch(
+            cycle_id, readings, EpochGateConfig(start_epoch, end_epoch, max(1, int(chunk_size)), pad_tail)
         )
+
+    def evaluate_feed(
+        self,
+        label: str,
+        feed: SalineFeedBatch,
+        base_state: FluxModelState,
+    ) -> ModeEvaluation:
+        """Run scale -> fold -> fence -> step on an already canonicalized feed batch."""
+        if feed.policy_rev != self._policy.policy_rev:
+            raise ValueError(
+                f"Feed policy_rev={feed.policy_rev} != checker={self._policy.policy_rev}"
+            )
         scaled = IonRatioScaler(self._policy).scale_feed(feed)
-        raw_fold = MembraneRationalFolder(self._policy).fold_chunks(scaled, base_state.theta, base_state.offset_lmh)
+        raw_fold = MembraneRationalFolder(self._policy).fold_chunks(
+            scaled, base_state.theta, base_state.offset_lmh
+        )
         fenced = MembraneFoulingFence(self._policy, self._fence_rules).inspect_fold(raw_fold)
         stepper = FluxWeightStepper(self._policy, base_state.rev_seq)
         stepper.accumulate_fold(fenced.fenced_fold)
@@ -65,6 +79,66 @@ class PermeateConsistencyChecker:
             fld.channel_means, fld.channel_vars, fld.flux_mean, fld.flux_var, fld.mse_lmh2,
         )
 
+    def evaluate_mode(
+        self,
+        label: str,
+        readings: Sequence[Mapping[str, object] | BrineReading],
+        start_epoch: int,
+        end_epoch: int,
+        base_state: FluxModelState,
+        chunk_size: int,
+        pad_tail: bool = False,
+    ) -> ModeEvaluation:
+        feed = self.build_canonical_feed(label, readings, start_epoch, end_epoch, chunk_size, pad_tail)
+        return self.evaluate_feed(label, feed, base_state)
+
+    def audit_canonical_feed(
+        self,
+        feed: SalineFeedBatch,
+        base_state: FluxModelState,
+        tolerance: float = 1e-12,
+        shuffle_seed: int = 130301,
+    ) -> FiveWayParityAudit:
+        """Five-way parity where every mode re-chunks the *same* canonicalized rows.
+
+        The canonical feed has already applied epoch gating, empty-slot masking and
+        the canonical (housing, timestamp, key) ordering, so all five modes consume
+        the identical batch of readings and only differ in chunk boundaries/order.
+        """
+        if feed.policy_rev != self._policy.policy_rev:
+            raise ValueError(
+                f"Feed policy_rev={feed.policy_rev} != checker={self._policy.policy_rev}"
+            )
+        ordered = [r for ch in feed.chunks for r, bit in zip(ch.readings, ch.active_bits) if bit]
+        reordered = list(ordered)
+        random.Random(shuffle_seed).shuffle(reordered)
+        anchor_ts = ordered[0].captured_at if ordered else feed.window_start_epoch
+        with_empty = list(ordered)
+        for idx in range(4):
+            with_empty.insert(
+                idx * 2,
+                {"reading_key": f"PAD-{idx}", "housing_id": "NF-PAD", "captured_at": anchor_ts, "mg_li_ratio": BRINE_MISSING_SENTINEL, "transmembrane_bar": None, "conductivity_ms": float("nan"), "brine_temp_c": BRINE_MISSING_SENTINEL, "permeate_lmh": BRINE_MISSING_SENTINEL, "empty_slot": True},
+            )
+
+        plan = [
+            ("single_reading", ordered, 1, False),
+            ("micro_chunk", ordered, 3, False),
+            ("full_cycle", ordered, max(1, len(ordered)), False),
+            ("shuffled_housings", reordered, 4, False),
+            ("empty_padded", with_empty, 5, True),
+        ]
+        evals: Dict[str, ModeEvaluation] = {
+            name: self.evaluate_feed(
+                name,
+                self.build_canonical_feed(
+                    f"chk-{name}", rows, feed.window_start_epoch, feed.window_end_epoch, csz, pt
+                ),
+                base_state,
+            )
+            for name, rows, csz, pt in plan
+        }
+        return self._summarize_parity(evals, tolerance, feed.fingerprint)
+
     def audit_five_ways(
         self,
         readings: Sequence[Mapping[str, object] | BrineReading],
@@ -74,26 +148,18 @@ class PermeateConsistencyChecker:
         tolerance: float = 1e-12,
         shuffle_seed: int = 130301,
     ) -> FiveWayParityAudit:
-        reordered = list(readings)
-        random.Random(shuffle_seed).shuffle(reordered)
-        with_empty = list(readings)
-        for idx in range(4):
-            with_empty.insert(
-                idx * 2,
-                {"reading_key": f"PAD-{idx}", "housing_id": "NF-PAD", "captured_at": start_epoch + 40, "mg_li_ratio": BRINE_MISSING_SENTINEL, "transmembrane_bar": None, "conductivity_ms": float("nan"), "brine_temp_c": BRINE_MISSING_SENTINEL, "permeate_lmh": BRINE_MISSING_SENTINEL, "empty_slot": True},
-            )
+        canonical = self.build_canonical_feed(
+            "chk-canonical", readings, start_epoch, end_epoch,
+            chunk_size=max(1, len(readings)),
+        )
+        return self.audit_canonical_feed(canonical, base_state, tolerance, shuffle_seed)
 
-        plan = [
-            ("single_reading", readings, 1, False),
-            ("micro_chunk", readings, 3, False),
-            ("full_cycle", readings, max(1, len(readings)), False),
-            ("shuffled_housings", reordered, 4, False),
-            ("empty_padded", with_empty, 5, True),
-        ]
-        evals: Dict[str, ModeEvaluation] = {
-            name: self.evaluate_mode(name, rows, start_epoch, end_epoch, base_state, csz, pt)
-            for name, rows, csz, pt in plan
-        }
+    def _summarize_parity(
+        self,
+        evals: Dict[str, ModeEvaluation],
+        tolerance: float,
+        fingerprint: str,
+    ) -> FiveWayParityAudit:
         ref = evals["full_cycle"]
         t_diff = max(abs(a - b) for ev in evals.values() for a, b in zip(ref.theta, ev.theta))
         o_diff = max(abs(ref.offset_lmh - ev.offset_lmh) for ev in evals.values())
@@ -102,20 +168,20 @@ class PermeateConsistencyChecker:
             for ev in evals.values()
         )
         ok = t_diff <= tolerance and o_diff <= tolerance and m_diff <= tolerance and all(ev.valid_count == ref.valid_count for ev in evals.values())
-        return FiveWayParityAudit(self._policy.policy_rev, tolerance, t_diff, o_diff, m_diff, ok, evals)
+        return FiveWayParityAudit(self._policy.policy_rev, tolerance, t_diff, o_diff, m_diff, ok, evals, fingerprint)
 
-    def check_cycle_balance(
+    def check_cycle_balance_feed(
         self,
         cycle_id: str,
-        readings: Sequence[Mapping[str, object] | BrineReading],
-        start_epoch: int,
-        end_epoch: int,
+        feed: SalineFeedBatch,
         pre_state: FluxModelState,
         post_state: FluxModelState,
     ) -> CycleBalanceSummary:
-        feed = SalineFeedIngestor(self._policy).build_feed_batch(
-            cycle_id, readings, EpochGateConfig(start_epoch, end_epoch, max(1, len(readings)))
-        )
+        """Pre/post flux reconciliation over the exact feed batch used by the update."""
+        if feed.policy_rev != self._policy.policy_rev:
+            raise ValueError(
+                f"Feed policy_rev={feed.policy_rev} != checker={self._policy.policy_rev}"
+            )
         scaled = IonRatioScaler(self._policy).scale_feed(feed)
         folder = MembraneRationalFolder(self._policy)
         f_pre = folder.fold_chunks(scaled, pre_state.theta, pre_state.offset_lmh)
@@ -128,6 +194,20 @@ class PermeateConsistencyChecker:
             cycle_id, self._policy.policy_rev, f_pre.valid_count, pre_rmse, post_rmse,
             post_rmse - pre_rmse, f_pre.flux_mean, pred_avg, math.isfinite(post_rmse) and f_pre.valid_count == f_post.valid_count,
         )
+
+    def check_cycle_balance(
+        self,
+        cycle_id: str,
+        readings: Sequence[Mapping[str, object] | BrineReading],
+        start_epoch: int,
+        end_epoch: int,
+        pre_state: FluxModelState,
+        post_state: FluxModelState,
+    ) -> CycleBalanceSummary:
+        feed = self.build_canonical_feed(
+            cycle_id, readings, start_epoch, end_epoch, max(1, len(readings))
+        )
+        return self.check_cycle_balance_feed(cycle_id, feed, pre_state, post_state)
 
     def run_fault_replay(
         self, readings: Sequence[Mapping[str, object]], start_epoch: int, end_epoch: int, base_state: FluxModelState
